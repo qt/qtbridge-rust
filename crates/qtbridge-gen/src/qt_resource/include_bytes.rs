@@ -86,6 +86,13 @@ fn resource_name(file: &str, alias: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+/// Whether any segment of `relative_path` is a dotfile or dot directory.
+fn is_hidden(relative_path: &str) -> bool {
+    relative_path
+        .split(['/', '\u{5c}'])
+        .any(|segment| segment.starts_with('.') && segment != "." && segment != "..")
+}
+
 fn prefix_segments(prefix: &str) -> Result<Vec<String>, String> {
     let segments = clean_path(prefix);
     if segments.first() == Some(&"..") {
@@ -170,12 +177,17 @@ pub fn include_bytes_qml_impl(
         })?;
         files
             .into_iter()
-            .map(|absolute_path| {
+            .filter_map(|absolute_path| {
                 let relative_path = normalize_dir_separators(absolute_path.strip_prefix(&include_path)
                     .expect("list_files_recursive only returns files below include_path"));
+                let relative_path = relative_path.to_string_lossy();
+                // Like rcc, skip hidden files and directories.
+                if is_hidden(&relative_path) {
+                    return None;
+                }
                 let mut resource_path = name.clone();
-                resource_path.extend(clean_path(&relative_path.to_string_lossy()).into_iter().map(String::from));
-                (resource_path, absolute_path)
+                resource_path.extend(clean_path(&relative_path).into_iter().map(String::from));
+                Some((resource_path, absolute_path))
             })
             .collect()
     } else {
@@ -397,6 +409,16 @@ mod tests {
         assert_eq!(name("../../qml/Main.qml", None), "qml/Main.qml");
         assert_eq!(name("a/../../b", None), "b");
         assert_eq!(name("qml/../qmldir", None), "qmldir");
+    }
+
+    #[test]
+    fn hidden_files_and_dirs_are_detected() {
+        assert!(is_hidden(".DS_Store"));
+        assert!(is_hidden("sub/.hidden"));
+        assert!(is_hidden(".git/config"));
+        assert!(!is_hidden("sub/example.txt"));
+        assert!(!is_hidden("./example.txt"));
+        assert!(!is_hidden("file.with.dots"));
     }
 
     #[test]

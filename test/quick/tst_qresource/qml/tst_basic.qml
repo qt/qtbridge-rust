@@ -132,6 +132,15 @@ TestCase {
         compare(text.text, "Hello Rust from dir!\n")
     }
 
+    function test_hidden_file_skipped() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        ignoreWarning(new RegExp("does not exist"))
+        text.textDocument.source = "qrc:/dir/.hidden"
+        compare(text.text, "")
+    }
+
     function test_unicode_name() {
         text.clear()
         compare(text.text, "")
