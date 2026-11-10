@@ -23,6 +23,8 @@ pub fn test_qresource() {
     include_bytes_qml!("../src/dir", prefix = "aliasdir", alias = "renamed_dir");
     include_bytes_qml!("dir", prefix = "flatdir", alias = ".");
 
+    include_bytes_qml!("unicode/grüße_🦀.txt");
+
     let mut input_path: PathBuf = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     input_path.push("qml");
     let input_folder = input_path.to_string_lossy().to_string();

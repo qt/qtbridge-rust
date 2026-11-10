@@ -246,8 +246,8 @@ fn build_qt_resource(raw_data: &[u8], folder_chain: &[&str]) -> Vec<u8> {
 
     let qt_hash = |key: &str| -> u32 {
         let mut h: u32 = 0;
-        for c in key.chars() {
-            h = (h << 4).wrapping_add(c as u32);
+        for unit in key.encode_utf16() {
+            h = (h << 4).wrapping_add(unit as u32);
             h ^= (h & 0xf0000000) >> 23;
         }
         h & 0x0fffffff
@@ -320,7 +320,7 @@ fn build_qt_resource(raw_data: &[u8], folder_chain: &[&str]) -> Vec<u8> {
     let names_offset = data.len();
     for name in folder_chain {
         names_offsets.push(data.len() - names_offset);
-        append_u16_be(&mut data, name.len() as u16);
+        append_u16_be(&mut data, name.encode_utf16().count() as u16);
         append_u32_be(&mut data, qt_hash(name));
         append_utf16_be(&mut data, name);
     }

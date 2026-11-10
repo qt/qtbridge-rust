@@ -131,4 +131,12 @@ TestCase {
         text.textDocument.source = "qrc:/flatdir/example.txt"
         compare(text.text, "Hello Rust from dir!\n")
     }
+
+    function test_unicode_name() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        text.textDocument.source = "qrc:/unicode/grüße_🦀.txt"
+        compare(text.text, "Hello Unicode!\n")
+    }
 }
