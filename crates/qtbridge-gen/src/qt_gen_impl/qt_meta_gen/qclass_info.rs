@@ -25,21 +25,16 @@ impl QClassInfo {
         let class_info = item.mac.parse_body::<QClassInfo>()?;
         Ok(Some(class_info))
     }
+}
 
-    pub fn get_meta_registration_code(&self) -> syn::Result<TokenStream> {
+impl super::traits::MetaRegistration for QClassInfo {
+    fn emit(&self) -> TokenStream {
 
-        let QClassInfo {
-            name,
-            value,
-            ..
-        } = self;
-
-        Ok(quote!{
-                meta_obj.as_mut().add_class_info(#name, #value);
-        })
-
+        let QClassInfo {name, value} = self;
+        quote!{
+            meta_obj.as_mut().add_class_info(#name, #value);
+        }
     }
-
 }
 
 mod qclass_info_keywords {

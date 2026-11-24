@@ -5,6 +5,10 @@ use std::collections::BTreeSet;
 
 use proc_macro2::{Span, TokenStream};
 
+pub trait MetaRegistration {
+    fn emit(&self) -> TokenStream;
+}
+
 pub trait QmlName {
     fn get_qml_name_span(&self) -> (String, Span);
 }

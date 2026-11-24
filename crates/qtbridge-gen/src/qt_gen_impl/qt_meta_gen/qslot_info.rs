@@ -14,7 +14,7 @@ use crate::qt_gen_impl::qt_meta_gen;
 use crate::qt_gen_impl::qobject_macro_params::QObjectMacroParams;
 use qt_meta_gen::meta_call_bridge_generator;
 use meta_call_bridge_generator::MetaCallBridgeGenerator;
-use qt_meta_gen::traits::{ExpandTokens, QmlName};
+use qt_meta_gen::traits::{ExpandTokens, MetaRegistration, QmlName};
 
 #[derive(Default)]
 struct QSlotMetaParams {
@@ -69,25 +69,10 @@ impl QSlotInfo {
     pub fn id(&self) -> u32 {
         self.id
     }
+}
 
-    /// Generate code for registration of the given slot in `DynamicMetaObjectBuilder`.
-    ///
-    /// For a slot defined as:
-    /// ```ignore
-    /// #[qslot]
-    /// pub fn do_something(&mut self, i: i32, s: &String) -> String {
-    ///     ...
-    /// }
-    /// ```
-    ///
-    /// the generated output would be:
-    /// ```ignore
-    /// meta_obj.as_mut().register_slot(
-    ///     "doSomething",
-    ///     &[<i32 as QMetaTypeCompatible>::compatible_qmetatype(), <String as QMetaTypeCompatible>::compatible_qmetatype()],
-    ///     &<String as QMetaTypeCompatible>::compatible_qmetatype());
-    /// ```
-    pub fn get_meta_registration_code(&self) -> syn::Result<TokenStream> {
+impl MetaRegistration for QSlotInfo {
+    fn emit(&self) -> TokenStream {
         let name = self.get_qml_name_span().0;
         let id = &self.id;
         let sig = &self.func.sig;
@@ -106,18 +91,18 @@ impl QSlotInfo {
             false => quote! { Immutable },
         };
 
-        let register_slot = quote! {
+        quote! {
             meta_obj.as_mut().register_slot(
                 #name,
                 #id,
                  &[#(<#input_meta_types as QMetaTypeCompatible>::compatible_qmetatype()),*],
                 #result_meta_type,
                 qtbridge::qtbridge_runtime::dynamicmetaobjectbuilder::Mutability::#mutability);
-        };
-
-        Ok(register_slot)
+        }
     }
+}
 
+impl QSlotInfo {
     /// Generate code that goes to the dedicated arm of `match` operator in DispatchMetaCall::invoke_slot().
     pub fn get_invoke_code(&self) -> syn::Result<TokenStream> {
         let sig = &self.func.sig;

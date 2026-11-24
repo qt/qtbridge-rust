@@ -15,7 +15,7 @@ use crate::meta_call_check::check_meta_call_signature;
 use crate::qt_gen_impl::qt_meta_gen;
 use crate::qt_gen_impl::qobject_macro_params::QObjectMacroParams;
 use qt_meta_gen::meta_call_bridge_generator::MetaCallBridgeGenerator;
-use qt_meta_gen::traits::{ExpandTokens, QmlName};
+use qt_meta_gen::traits::{ExpandTokens, MetaRegistration, QmlName};
 
 #[derive(Default)]
 struct QSignalMetaParams {
@@ -76,8 +76,10 @@ impl QSignalInfo {
             .nth(num)
             .ok_or_else(|| syn::Error::new(self.sig.span(), format!("Failed to get typed argument #{num}")))
     }
+}
 
-    pub fn get_meta_registration_code(&self) -> syn::Result<TokenStream> {
+impl MetaRegistration for QSignalInfo {
+    fn emit(&self) -> TokenStream {
         let sig = &self.sig;
 
         let name = self.get_qml_name_span().0;
@@ -85,14 +87,15 @@ impl QSignalInfo {
             .map(|ty| remove_refs(ty).clone())
             .collect();
 
-        let register_signal = quote!{
+        quote!{
             meta_obj.as_mut().register_signal(
                 #name,
                 &[#(<#arg_types_no_ref as QMetaTypeCompatible>::compatible_qmetatype()),*]);
-        };
-        Ok(register_signal)
+        }
     }
+}
 
+impl QSignalInfo {
     fn check_signature(sign: &syn::Signature) -> syn::Result<()> {
         check_meta_call_signature(sign)
     }
