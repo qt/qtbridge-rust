@@ -136,7 +136,7 @@ impl QObjectModuleBuilder {
 
         // Generate traits implementations.
         let mut generated_traits = vec![
-            ("DispatchMetaCall", generate_dispatch_meta_call(&self.struct_ident, &self.struct_generics, &self.signals, &self.slots, &self.properties)),
+            ("DispatchMetaCall", generate_dispatch_meta_call(&self.struct_ident, &self.struct_generics, &self.slots, &self.properties)),
             ("QMetaInfo",        generate_qmetainfo_trait_impl(&ctx)),
             ("QObjectHolder",    generate_qobject_holder(&self.struct_ident, &iface_ident, &self.struct_generics)),
         ];

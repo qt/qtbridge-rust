@@ -22,6 +22,9 @@ pub struct QPropertyInfo{
     read_method: Option<syn::Ident>,
     write_method: Option<syn::Ident>,
     notify_signal: Option<syn::Ident>,
+
+    notify: Option<NotifySignal>,
+
     member: Option<syn::Ident>,
     constant: Option<syn::Ident>,
     default: Option<syn::Ident>,
@@ -30,6 +33,12 @@ pub struct QPropertyInfo{
     setter_type: Option<syn::Type>,
     member_type: Option<syn::Type>,
 }
+
+struct NotifySignal {
+    qml_name: String,
+    arg_type: Option<syn::Type>,
+}
+
 
 impl QPropertyInfo {
     pub fn new(item: &syn::ImplItemMacro, id: u32) -> syn::Result<Option<Self>> {
@@ -55,10 +64,6 @@ impl QPropertyInfo {
         self.constant.is_some()
     }
 
-    pub fn get_notify_signal(&self) -> Option<&syn::Ident> {
-        self.notify_signal.as_ref()
-    }
-
     /// Returns `true` if the property can be exposed as view onto its member.
     ///
     /// A getter's result is not necessarily part of `self` and its lifetime
@@ -75,7 +80,7 @@ impl QPropertyInfo {
             .or(self.member_type.as_ref())
     }
 
-    pub fn validate(&self, signals: &[QSignalInfo]) -> syn::Result<()> {
+    pub fn validate(&mut self, signals: &[QSignalInfo]) -> syn::Result<()> {
         self.validate_name()?;
 
         if self.member.is_some() && self.read_method.is_some() && self.write_method.is_some() {
@@ -114,6 +119,10 @@ impl QPropertyInfo {
                 }
                 _ => return Err(syn::Error::new(notify_signal.span(), "Notify signal of a property must have either 2 arguments (&self and value) or only 1 (&self)"))
             }
+            self.notify = Some(NotifySignal {
+                qml_name: signal.get_qml_name_span().0,
+                arg_type: signal.get_arg_type(0).ok().cloned(),
+            });
         };
 
         Ok(())
@@ -207,13 +216,12 @@ impl QPropertyInfo {
         Ok(())
     }
 
-    pub fn get_meta_registration_code(&self, signal: Option<&QSignalInfo>) -> syn::Result<TokenStream> {
+    pub fn get_meta_registration_code(&self) -> syn::Result<TokenStream> {
 
         let QPropertyInfo {
             name,
             id,
             span,
-            notify_signal,
             member,
             ..
         } = self;
@@ -238,11 +246,7 @@ impl QPropertyInfo {
             }
         };
 
-        let signal_name = signal.map_or(String::default(), |i| i.get_qml_name_span().0);
-
-        if signal_name.is_empty() != notify_signal.is_none() {
-            return Err(syn::Error::new(*span, "Error in signal handling logic. Signal name mismatch"));
-        }
+        let signal_name = self.notify.as_ref().map_or("", |notify| notify.qml_name.as_str());
 
         let default_code = self.default.is_some()
             .then(|| quote! {
@@ -259,14 +263,11 @@ impl QPropertyInfo {
         })
     }
 
-    pub fn get_read_code(&self, signal: Option<&QSignalInfo>) -> syn::Result<TokenStream> {
+    pub fn get_read_code(&self) -> syn::Result<TokenStream> {
         let value_src_ref = self.get_value_src_ref()?;
         let to_qvariant = if self.view_compatible() {
-            let notify = match signal {
-                Some(signal) => {
-                    let signal_name = signal.get_rust_name();
-                    quote! { Self::#signal_name }
-                },
+            let notify = match &self.notify_signal {
+                Some(signal_name) => quote! { Self::#signal_name },
                 None => quote! { |_: &mut Self| {} },
             };
             quote! { to_qvariant_view(self, #notify) }
@@ -296,7 +297,7 @@ impl QPropertyInfo {
         }
     }
 
-    pub fn get_write_code(&self, signal: Option<&QSignalInfo>) -> syn::Result<Option<TokenStream>> {
+    pub fn get_write_code(&self) -> syn::Result<Option<TokenStream>> {
         if self.is_const() {
             return Ok(None)
         }
@@ -326,20 +327,14 @@ impl QPropertyInfo {
         };
 
         let emit_signal_code = if let Some(notify_signal) = &self.notify_signal {
-            let signal_info = signal
-                .ok_or_else(|| syn::Error::new(self.notify_signal.span(), "Signal info is not provided"))?;
-            if signal_info.get_rust_name() != *notify_signal {
-                return Err(syn::Error::new(self.span, "Error in signal handling logic. Inconsistent signal name"));
-            }
-            let signal_name_ident = signal_info.get_rust_name();
-            let signal_arg = signal_info.get_arg_type(0)
-                .ok()
+            let signal_arg = self.notify.as_ref()
+                .and_then(|notify| notify.arg_type.as_ref())
                 .map(|arg_type| match get_type_pass(arg_type) {
                     ValuePassBy::Value => quote! { self.#member.clone() },
                     ValuePassBy::Ref => quote! { &self.#member },
                     ValuePassBy::MutRef => quote! { &mut self.#member },
                 });
-            Some(quote! { self.#signal_name_ident(#signal_arg); })
+            Some(quote! { self.#notify_signal(#signal_arg); })
         } else {
             None
         };
@@ -424,6 +419,7 @@ impl syn::parse::Parse for QPropertyInfo {
             read_method,
             write_method,
             notify_signal,
+            notify: None,
             member,
             constant,
             default,

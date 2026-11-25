@@ -3,10 +3,10 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 
-use super::{QPropertyInfo, QSignalInfo, QSlotInfo};
+use super::{QPropertyInfo, QSlotInfo};
 
 pub fn generate_dispatch_meta_call(struct_ident: &syn::Ident, generics: &syn::Generics,
-    signals: &[QSignalInfo], slots: &[QSlotInfo], properties: &[QPropertyInfo]) -> syn::Result<syn::ItemImpl> {
+    slots: &[QSlotInfo], properties: &[QPropertyInfo]) -> syn::Result<syn::ItemImpl> {
 
     let (impl_generics, type_generics, where_clause) = generics.split_for_impl();
 
@@ -23,14 +23,10 @@ pub fn generate_dispatch_meta_call(struct_ident: &syn::Ident, generics: &syn::Ge
     let prop_read_handlers = properties.iter()
         .map(|prop| {
             let id = prop.id();
-            let signal = signals.iter().find(|s| {
-                prop.get_notify_signal()
-                    .is_some_and(|notify| s.get_rust_name() == *notify)
-            });
 
             // The notify signal is required for types that transform into a
             // writable view like QQmlListProperty
-            let code = prop.get_read_code(signal)?;
+            let code = prop.get_read_code()?;
             Ok(quote! {
                 #id => {
                     #code
@@ -42,11 +38,7 @@ pub fn generate_dispatch_meta_call(struct_ident: &syn::Ident, generics: &syn::Ge
     let prop_write_handlers = properties.iter()
         .map(|prop| {
             let id = prop.id();
-            let signal = signals.iter().find(|s| {
-                prop.get_notify_signal()
-                    .is_some_and(|notify| s.get_rust_name() == *notify)
-            });
-            let code = prop.get_write_code(signal)?;
+            let code = prop.get_write_code()?;
             Ok(quote! {
                 #id => {
                     #code

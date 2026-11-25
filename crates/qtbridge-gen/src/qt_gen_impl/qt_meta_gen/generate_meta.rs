@@ -20,7 +20,7 @@ pub struct QMetaInfoContext<'a> {
 pub fn generate_qmetainfo_trait_impl(ctx: &QMetaInfoContext) -> syn::Result<syn::ItemImpl> {
     let signals_meta_reg = generate_meta_registration(ctx.signals);
     let slots_meta_reg = generate_meta_registration(ctx.slots);
-    let properties_meta_reg = generate_properties_meta_registration(ctx.properties, ctx.signals)?;
+    let properties_meta_reg = generate_properties_meta_registration(ctx.properties)?;
     let class_infos_reg = generate_meta_registration(ctx.class_infos);
 
     let struct_ident = &ctx.struct_ident;
@@ -48,18 +48,11 @@ fn generate_meta_registration<T: MetaRegistration>(items: &[T]) -> TokenStream {
     items.iter().map(MetaRegistration::emit).collect()
 }
 
-fn generate_properties_meta_registration(properties: &[QPropertyInfo], signals: &[QSignalInfo]) -> syn::Result<TokenStream> {
+fn generate_properties_meta_registration(properties: &[QPropertyInfo]) -> syn::Result<TokenStream> {
     let mut result = TokenStream::new();
 
     for property in properties {
-        let mut signal = None;
-        if let Some(notify_signal) = property.get_notify_signal() {
-            signal = signals.iter().find(|s| s.get_rust_name() == *notify_signal);
-            if signal.is_none() {
-                return Err(syn::Error::new(notify_signal.span(), format!("Failed to find signal with name '{notify_signal}'")));
-            }
-        }
-        let register_property = property.get_meta_registration_code(signal)?;
+        let register_property = property.get_meta_registration_code()?;
         register_property.to_tokens(&mut result);
     }
 
