@@ -1,7 +1,7 @@
 // Copyright (C) 2025 The Qt Company Ltd.
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only
 
-use quote::{ToTokens, quote};
+use quote::quote;
 use proc_macro2::TokenStream;
 
 use crate::qt_gen_impl::qt_meta_gen;
@@ -20,7 +20,7 @@ pub struct QMetaInfoContext<'a> {
 pub fn generate_qmetainfo_trait_impl(ctx: &QMetaInfoContext) -> syn::Result<syn::ItemImpl> {
     let signals_meta_reg = generate_meta_registration(ctx.signals);
     let slots_meta_reg = generate_meta_registration(ctx.slots);
-    let properties_meta_reg = generate_properties_meta_registration(ctx.properties)?;
+    let properties_meta_reg = generate_meta_registration(ctx.properties);
     let class_infos_reg = generate_meta_registration(ctx.class_infos);
 
     let struct_ident = &ctx.struct_ident;
@@ -46,15 +46,4 @@ pub fn generate_qmetainfo_trait_impl(ctx: &QMetaInfoContext) -> syn::Result<syn:
 
 fn generate_meta_registration<T: MetaRegistration>(items: &[T]) -> TokenStream {
     items.iter().map(MetaRegistration::emit).collect()
-}
-
-fn generate_properties_meta_registration(properties: &[QPropertyInfo]) -> syn::Result<TokenStream> {
-    let mut result = TokenStream::new();
-
-    for property in properties {
-        let register_property = property.get_meta_registration_code()?;
-        register_property.to_tokens(&mut result);
-    }
-
-    Ok(result)
 }

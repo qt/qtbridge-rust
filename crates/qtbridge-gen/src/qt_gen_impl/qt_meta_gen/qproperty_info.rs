@@ -11,7 +11,7 @@ use crate::utils::type_utils::{ValuePassBy, get_take_value_code, get_type_pass, 
 use crate::qt_gen_impl::qt_meta_gen;
 use qt_meta_gen::qproperty_type_deduction::{deduce_type_from_getter, deduce_type_from_member, deduce_type_from_setter};
 use qt_meta_gen::QSignalInfo;
-use qt_meta_gen::traits::QmlName;
+use qt_meta_gen::traits::{MetaRegistration, QmlName};
 
 pub struct QPropertyInfo{
     name: syn::LitStr,
@@ -125,6 +125,10 @@ impl QPropertyInfo {
             });
         };
 
+        if self.get_deduced_type().is_none() && self.member.is_none() {
+            return Err(syn::Error::new(self.span, "Can't deduce type of qproperty neither from accessor nor from member"));
+        }
+
         Ok(())
     }
 
@@ -215,16 +219,12 @@ impl QPropertyInfo {
 
         Ok(())
     }
+}
 
-    pub fn get_meta_registration_code(&self) -> syn::Result<TokenStream> {
+impl MetaRegistration for QPropertyInfo {
+    fn emit(&self) -> TokenStream {
 
-        let QPropertyInfo {
-            name,
-            id,
-            span,
-            member,
-            ..
-        } = self;
+        let QPropertyInfo { name, id, member, ..} = self;
 
         let metatype_expr = match self.get_deduced_type() {
             // Type of property is deduced from getter, setter
@@ -239,7 +239,7 @@ impl QPropertyInfo {
             },
             None => {
                 let member_var = member.as_ref()
-                    .ok_or_else(||syn::Error::new(*span, "Can't deduce type of qproperty neither from accessor nor from member"))?;
+                    .expect("validate() rejects properties without a deducible type or member");
                 quote!{
                     qtbridge::qtbridge_runtime::get_meta_type_of_fn_return_value(|this: &Self| &this.#member_var)
                 }
@@ -257,12 +257,14 @@ impl QPropertyInfo {
                 meta_obj.as_mut().register_property(#name, #id, &(#metatype_expr), #is_const, #signal_name);
         };
 
-        Ok(quote! {
+        quote! {
             #property_registration
             #default_code
-        })
+        }
     }
+}
 
+impl QPropertyInfo {
     pub fn get_read_code(&self) -> syn::Result<TokenStream> {
         let value_src_ref = self.get_value_src_ref()?;
         let to_qvariant = if self.view_compatible() {
