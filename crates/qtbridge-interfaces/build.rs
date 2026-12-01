@@ -1,12 +1,9 @@
 // Copyright (C) 2025 The Qt Company Ltd.
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only
 
-use std::path::PathBuf;
+use std::path::Path;
 
-use qtbridge_build_utils::file_system_utils::find_files;
 use qtbridge_build_utils::qt_build::{QtInstallation, get_cxx_qt_lib_include_path};
-
-const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
 
 const FILES_BRIDGE: [&str; 10] = [
     "src/qabstract_item_model/proxy_cpp_bridge.rs",
@@ -27,6 +24,11 @@ const FILES_CPP: [&str; 5] = [
     "src/qobject/cpp/QObjectProxyCpp.cpp",
     "src/qparser_status/cpp/QParserStatusProxyCpp.cpp",
     "src/qtable_model/cpp/QTableModelProxyCpp.cpp",
+];
+
+// Headers without a .cpp next to them.
+const FILES_H: [&str; 1] = [
+    "src/cpp/qbaseproxy.h",
 ];
 
 fn main() {
@@ -53,10 +55,18 @@ fn main() {
         .include(cxx_qt_include_dir);
     qt.configure_builder(&mut builder);
 
-    FILES_CPP.iter()
-        .for_each(|file| {
-            builder.file(file);
-        });
+    for cpp_file in FILES_CPP {
+        builder.file(cpp_file);
+
+        println!("cargo::rerun-if-changed={cpp_file}");
+        let h_path = Path::new(cpp_file).with_extension("h");
+        if h_path.is_file() {
+            println!("cargo::rerun-if-changed={}", h_path.display());
+        }
+    }
+    for h_file in FILES_H {
+        println!("cargo::rerun-if-changed={h_file}");
+    }
 
     let qt_modules = ["Core", "Gui", "Qml"];
     for include_dir in qt.include_dirs(qt_modules, true) {
@@ -66,11 +76,4 @@ fn main() {
     builder.compile("qtbridge-interfaces");
 
     qt.link_modules(qt_modules);
-    // Trigger a rebuild when C++ files have changed.
-    let src_path = PathBuf::from(MANIFEST_DIR).join("src");
-    find_files(&src_path, true,
-        |path| path.extension().is_some_and(|ext| ext == "cpp" || ext == "h"))
-        .expect("Failed to find C++ files")
-        .iter()
-        .for_each(|path| println!("cargo::rerun-if-changed={}", path.display()));
 }

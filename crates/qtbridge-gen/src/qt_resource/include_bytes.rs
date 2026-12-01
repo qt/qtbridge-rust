@@ -1,10 +1,10 @@
 // Copyright (C) 2025 The Qt Company Ltd.
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only
 
+use std::path::{Path, PathBuf};
+
 use quote::quote;
 use syn::spanned::Spanned;
-
-use qtbridge_build_utils::file_system_utils::{find_all_files, get_relative_path, normalize_dir_separators, parent_dir};
 
 struct Input {
     file: String,
@@ -70,9 +70,10 @@ pub fn include_bytes_qml_impl(
         }
     };
 
-    let span_file_dir = match parent_dir(&span_file_path) {
-        Ok(span_file_dir) => span_file_dir,
-        Err(err) => return Err(syn::Error::new(input_span, err)),
+    let span_file_dir = match span_file_path.parent() {
+        Some(span_file_dir) => span_file_dir,
+        None => return Err(syn::Error::new(input_span,
+            format!("Failed to get parent dir for {}", span_file_path.display()))),
     };
 
     let include_path = span_file_dir.join(&file);
@@ -80,7 +81,7 @@ pub fn include_bytes_qml_impl(
     let files = if include_path.is_file() {
         vec![(file.clone(), include_path)]
     } else if include_path.is_dir() {
-        let files = find_all_files(&include_path, true).map_err(|err| {
+        let files = list_files_recursive(&include_path).map_err(|err| {
             syn::Error::new(
                 input_span,
                 format!(
@@ -92,8 +93,8 @@ pub fn include_bytes_qml_impl(
         files
             .into_iter()
             .map(|absolute_path| {
-                let relative_path = normalize_dir_separators(&get_relative_path(&absolute_path, &include_path)
-                    .expect("find_all_files should only return files under include_path"));
+                let relative_path = normalize_dir_separators(absolute_path.strip_prefix(&include_path)
+                    .expect("list_files_recursive only returns files below include_path"));
                 let resource_path =
                     format!("{}/{}", file.trim_end_matches('/'), relative_path.display());
                 (resource_path, absolute_path)
@@ -129,6 +130,33 @@ pub fn include_bytes_qml_impl(
         });
     }
     Ok(output)
+}
+
+/// Return path using '/' as directory separator
+fn normalize_dir_separators(input: &Path) -> PathBuf {
+    let str = input
+        .as_os_str()
+        .to_string_lossy()
+        .to_string();
+    // \u{5c} used for backslash character to avoid problems with gerrit.
+    str.replace('\u{5c}', "/")
+        .into()
+}
+
+fn list_files_recursive(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+
+    for entry in std::fs::read_dir(root)? {
+        let path = entry?.path();
+
+        if path.is_dir() {
+            files.extend(list_files_recursive(&path)?);
+        } else if path.is_file() {
+            files.push(path);
+        }
+    }
+
+    Ok(files)
 }
 
 fn build_qt_resource(raw_data: &[u8], folder_chain: &[&str]) -> Vec<u8> {
