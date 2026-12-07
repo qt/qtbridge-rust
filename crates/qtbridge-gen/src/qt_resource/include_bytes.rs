@@ -6,23 +6,53 @@ use std::path::{Path, PathBuf};
 use quote::quote;
 use syn::spanned::Spanned;
 
+/// Macro input, modeled after a `<file>` entry inside a `.qrc` `<qresource>`:
+/// the path, then `prefix = "..."` and `alias = "..."` in any order, each
+/// optional, with an optional trailing comma.
+#[derive(Debug, PartialEq)]
 struct Input {
     file: String,
     prefix: Option<String>,
+    alias: Option<String>,
 }
 
 impl syn::parse::Parse for Input {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         let file: syn::LitStr = input.parse()?;
-        let comma: Option<syn::Token![,]> = input.parse()?;
         let mut prefix = None;
-        if comma.is_some() {
-            prefix = Some(input.parse::<syn::LitStr>()?);
+        let mut alias = None;
+
+        while !input.is_empty() {
+            input.parse::<syn::Token![,]>()?;
+            if input.is_empty() {
+                break;
+            }
+            if input.peek(syn::LitStr) {
+                return Err(input.error("prefix and alias are named arguments: `prefix = \"...\"`, `alias = \"...\", `"));
+            }
+            let key: syn::Ident = input.parse()?;
+            input.parse::<syn::Token![=]>()?;
+            let value: syn::LitStr = input.parse()?;
+            let slot = match key.to_string().as_str() {
+                "prefix" => &mut prefix,
+                "alias" => &mut alias,
+                _ => {
+                    return Err(syn::Error::new(
+                        key.span(),
+                        format!("unknown argument `{key}`, expected `prefix` or `alias`"),
+                    ))
+                }
+            };
+            if slot.is_some() {
+                return Err(syn::Error::new(key.span(), format!("duplicate `{key}` argument")));
+            }
+            *slot = Some(value.value());
         }
 
         Ok(Self {
             file: file.value(),
-            prefix: prefix.map(|p| p.value()),
+            prefix,
+            alias,
         })
     }
 }
@@ -45,10 +75,11 @@ fn clean_path(path: &str) -> Vec<&str> {
     segments
 }
 
-/// Resource name of an entry, like rcc computes it for `<file>`: the path as
-/// written, cleaned and with leading `../` removed.
-fn resource_name(file: &str) -> Vec<String> {
-    clean_path(file)
+/// Resource name of an entry, like rcc computes it for `<file>`: the alias
+/// if given, otherwise the path as written, cleaned and with leading `../`
+/// removed.
+fn resource_name(file: &str, alias: Option<&str>) -> Vec<String> {
+    clean_path(alias.unwrap_or(file))
         .into_iter()
         .skip_while(|segment| *segment == "..")
         .map(String::from)
@@ -74,10 +105,10 @@ pub fn include_bytes_qml_impl(
 ) -> syn::Result<proc_macro2::TokenStream> {
     let input_span = input.span();
 
-    let Input { file, prefix } = syn::parse2(input)?;
+    let Input { file, prefix, alias } = syn::parse2(input)?;
     let prefix = prefix_segments(prefix.as_deref().unwrap_or_default())
         .map_err(|err| syn::Error::new(input_span, err))?;
-    let name = resource_name(&file);
+    let name = resource_name(&file, alias.as_deref());
 
     // `local_file()` gives the on-disk path of the invoking source file, just
     // like the built-in `include_bytes!`. It requires a toolchain that exposes
@@ -120,6 +151,12 @@ pub fn include_bytes_qml_impl(
     let include_path = span_file_dir.join(&file);
 
     let files: Vec<(Vec<String>, std::path::PathBuf)> = if include_path.is_file() {
+        if name.is_empty() {
+            return Err(syn::Error::new(
+                input_span,
+                format!("Resource name for file '{file}' is empty; set a file name with `alias`."),
+            ));
+        }
         vec![(name, include_path)]
     } else if include_path.is_dir() {
         let files = list_files_recursive(&include_path).map_err(|err| {
@@ -160,8 +197,8 @@ pub fn include_bytes_qml_impl(
         })?;
         let folder_chain: Vec<&str> = prefix.iter().chain(&resource_path).map(String::as_str).collect();
         let file = build_qt_resource(&raw_data, &folder_chain);
-        // The resource path can differ from the on-disk path (stripped `../`),
-        // so track the file by its absolute path.
+        // The resource path can differ from the on-disk path (alias, stripped
+        // `../`), so track the file by its absolute path.
         let tracked_path = absolute_path.to_string_lossy().into_owned();
         output.extend(quote! {
             // tell the compiler that a rebuild is required when #file changes.
@@ -314,24 +351,59 @@ fn build_qt_resource(raw_data: &[u8], folder_chain: &[&str]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn name(file: &str) -> String {
-        resource_name(file).join("/")
+    fn name(file: &str, alias: Option<&str>) -> String {
+        resource_name(file, alias).join("/")
+    }
+
+    fn parse(input: &str) -> syn::Result<Input> {
+        syn::parse_str(input)
+    }
+
+    fn input(file: &str, prefix: Option<&str>, alias: Option<&str>) -> Input {
+        Input { file: file.into(), prefix: prefix.map(Into::into), alias: alias.map(Into::into) }
+    }
+
+    #[test]
+    fn parses_named_arguments_in_any_order() {
+        assert_eq!(parse(r#""a.qml""#).unwrap(), input("a.qml", None, None));
+        assert_eq!(parse(r#""a.qml", prefix = "p""#).unwrap(), input("a.qml", Some("p"), None));
+        assert_eq!(parse(r#""a.qml", alias = "b.qml", prefix = "p""#).unwrap(), input("a.qml", Some("p"), Some("b.qml")));
+        assert_eq!(parse(r#""a.qml", prefix = "p", alias = "b.qml","#).unwrap(), input("a.qml", Some("p"), Some("b.qml")));
+        assert_eq!(parse(r#""a.qml","#).unwrap(), input("a.qml", None, None));
+    }
+
+    #[test]
+    fn rejects_other_arguments() {
+        let error = |text: &str| parse(text).unwrap_err().to_string();
+        assert!(error(r#""a.qml", "p""#).contains("prefix = "));
+        assert!(error(r#""a.qml", name = "x""#).contains("unknown argument `name`"));
+        assert!(error(r#""a.qml", alias = "x", alias = "y""#).contains("duplicate `alias`"));
+        assert!(parse(r#""a.qml", alias"#).is_err());
+        assert!(parse(r#""a.qml",,"#).is_err());
+        assert!(parse("PATH").is_err());
     }
 
     #[test]
     fn name_is_path_as_written() {
-        assert_eq!(name("example.txt"), "example.txt");
-        assert_eq!(name("text/example.txt"), "text/example.txt");
-        assert_eq!(name("./text//example.txt"), "text/example.txt");
-        assert_eq!(name("text\\example.txt"), "text/example.txt");
+        assert_eq!(name("example.txt", None), "example.txt");
+        assert_eq!(name("text/example.txt", None), "text/example.txt");
+        assert_eq!(name("./text//example.txt", None), "text/example.txt");
+        assert_eq!(name("text\\example.txt", None), "text/example.txt");
     }
 
     #[test]
     fn name_strips_leading_parent_dirs_like_rcc() {
-        assert_eq!(name("../qmldir"), "qmldir");
-        assert_eq!(name("../../qml/Main.qml"), "qml/Main.qml");
-        assert_eq!(name("a/../../b"), "b");
-        assert_eq!(name("qml/../qmldir"), "qmldir");
+        assert_eq!(name("../qmldir", None), "qmldir");
+        assert_eq!(name("../../qml/Main.qml", None), "qml/Main.qml");
+        assert_eq!(name("a/../../b", None), "b");
+        assert_eq!(name("qml/../qmldir", None), "qmldir");
+    }
+
+    #[test]
+    fn alias_replaces_name() {
+        assert_eq!(name("../qml/Controls", Some("Controls")), "Controls");
+        assert_eq!(name("ui/Theme.qml", Some("qml/Theme.qml")), "qml/Theme.qml");
+        assert_eq!(name("dir", Some(".")), "");
     }
 
     #[test]

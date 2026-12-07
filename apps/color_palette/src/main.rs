@@ -53,8 +53,8 @@ fn main() {
     // Qt QML modules live under the `:/qt/qml/<Module>/` resource prefix, and the
     // QML hard-codes icon paths like `qrc:/qt/qml/color_palette/icons/qt.png`, so
     // everything is registered under `qt/qml/...` to match.
-    include_bytes_qml!("icons", "qt/qml/color_palette");
-    include_bytes_qml!("color_palette", "qt/qml");
+    include_bytes_qml!("icons", prefix = "qt/qml/color_palette");
+    include_bytes_qml!("color_palette", prefix = "qt/qml");
 
     QApp::new()
         // Register the Rust back-end types into the "color_palette" QML module so

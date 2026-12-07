@@ -92,11 +92,43 @@ TestCase {
         compare(text.text, "Hello Rust from sub_dir!\n")
     }
 
+    function test_named_prefix() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        text.textDocument.source = "qrc:/namedprefix/example.txt"
+        compare(text.text, "Hello QML!\n")
+    }
+
     function test_parentdir_stripped() {
         text.clear()
         compare(text.text, "")
         text.textDocument.modified = false
         text.textDocument.source = "qrc:/parentdir/src/text/example.txt"
         compare(text.text, "Hello Rust!\n")
+    }
+
+    function test_alias_file() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        text.textDocument.source = "qrc:/aliasfile/renamed.txt"
+        compare(text.text, "Hello Rust!\n")
+    }
+
+    function test_alias_dir_nested() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        text.textDocument.source = "qrc:/aliasdir/renamed_dir/sub_dir/example.txt"
+        compare(text.text, "Hello Rust from sub_dir!\n")
+    }
+
+    function test_alias_dot_dir() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        text.textDocument.source = "qrc:/flatdir/example.txt"
+        compare(text.text, "Hello Rust from dir!\n")
     }
 }

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 The Qt Company Ltd.
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only
 
-use qtbridge::{include_bytes_qml};
+use qtbridge::include_bytes_qml;
 
 pub fn test_qresource() {
     use std::env;
@@ -9,15 +9,19 @@ pub fn test_qresource() {
 
     include_bytes_qml!("example.txt");
     include_bytes_qml!("text/example.txt");
-    include_bytes_qml!("example.txt", "samefolder");
-    include_bytes_qml!("text/example.txt", "subfolder");
-    include_bytes_qml!("example.txt", "samefolder/addedfolder");
-    include_bytes_qml!("text/example.txt", "subfolder/addedfolder");
+    include_bytes_qml!("example.txt", prefix = "samefolder");
+    include_bytes_qml!("text/example.txt", prefix = "subfolder");
+    include_bytes_qml!("example.txt", prefix = "samefolder/addedfolder");
+    include_bytes_qml!("text/example.txt", prefix = "subfolder/addedfolder");
 
     include_bytes_qml!("dir");
-    include_bytes_qml!("dir", "dirprefix");
+    include_bytes_qml!("dir", prefix = "dirprefix");
 
-    include_bytes_qml!("../src/text/example.txt", "parentdir");
+    include_bytes_qml!("example.txt", prefix = "namedprefix");
+    include_bytes_qml!("../src/text/example.txt", prefix = "parentdir");
+    include_bytes_qml!("text/example.txt", prefix = "aliasfile", alias = "renamed.txt");
+    include_bytes_qml!("../src/dir", prefix = "aliasdir", alias = "renamed_dir");
+    include_bytes_qml!("dir", prefix = "flatdir", alias = ".");
 
     let mut input_path: PathBuf = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     input_path.push("qml");

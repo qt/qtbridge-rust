@@ -7,11 +7,11 @@ fn main() {
 
     // Images from https://rustacean.net/ by Karen Rustad Tölva.
     // Public domain.
-    include_bytes_qml!("rustacean-orig-noshadow.png", "data");
-    include_bytes_qml!("rustacean-flat-happy.png", "data");
-    include_bytes_qml!("rustacean-orig-noshadow.png", "data2");
-    include_bytes_qml!("text/example.txt", "data");
-    include_bytes_qml!("example.txt", "text/data");
+    include_bytes_qml!("rustacean-orig-noshadow.png", prefix = "data");
+    include_bytes_qml!("rustacean-flat-happy.png", prefix = "data");
+    include_bytes_qml!("rustacean-orig-noshadow.png", prefix = "data2");
+    include_bytes_qml!("text/example.txt", prefix = "data");
+    include_bytes_qml!("example.txt", prefix = "text/data");
 
     QApp::new()
         .load_qml(include_bytes!("main.qml"))

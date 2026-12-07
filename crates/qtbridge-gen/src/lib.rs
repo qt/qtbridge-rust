@@ -87,19 +87,28 @@ pub fn derive_qmodelitem(input: TokenStream) -> TokenStream {
 
 /// Includes a file or a directory and makes it accessible under the Qt resource system.
 ///
-/// The path is resolved relative to the source file in which the macro is invoked,
-/// similarly to Rust's [include_bytes!] macro.
+/// The parameters of this macro are:
+///
+/// ```ignore
+/// include_bytes_qml!("path" [, prefix = "..."] [, alias = "..."]);
+/// ```
+/// - Path to the resource relative to the source file in which the macro is invoked,
+///   similarly to Rust's [include_bytes!] macro.
+/// - `prefix = "..."` (optional) prefix within the Qt resource system, like
+///   `<qresource prefix="...">` in qrc files. Prefixes cannot point outside the
+///   resource root, e.g. `"../data"`.
+/// - `alias = "..."` (optional) replaces the resource's path, like
+///   `<file alias="...">` in qrc files. For a directory it renames the directory root.
 ///
 /// If the path refers to a directory, all files in that directory and its
 /// subdirectories are included recursively while preserving their relative paths.
-///
-/// An optional prefix can be added as a second macro parameter. It cannot point
-/// outside the resource root, e.g. `"../data"`.
+/// `alias = "."` places the contents of the directory directly under the prefix.
 ///
 /// The resource path for reaching the resource from QML is the prefix followed
-/// by the path as written. Paths are cleaned up: `.` and repeated separators
-/// are removed, `..` is resolved and a leading `../` is dropped (`"../qmldir"`
-/// becomes `qmldir`). `\` counts as a separator on all platforms.
+/// by the path as written or, if given, the alias. Paths are cleaned up: `.`
+/// and repeated separators are removed, `..` is resolved and a leading `../`
+/// is dropped (`"../qmldir"` becomes `qmldir`). `\` counts as a separator on
+/// all platforms.
 ///
 /// # Examples
 ///
@@ -107,7 +116,7 @@ pub fn derive_qmodelitem(input: TokenStream) -> TokenStream {
 ///
 /// ```ignore
 /// fn main() {
-///     include_bytes_qml!("images/icon.png", "resources");
+///     include_bytes_qml!("images/icon.png", prefix = "resources");
 /// }
 /// ```
 ///
@@ -115,7 +124,7 @@ pub fn derive_qmodelitem(input: TokenStream) -> TokenStream {
 ///
 /// ```ignore
 /// fn main() {
-///     include_bytes_qml!("images", "resources");
+///     include_bytes_qml!("images", prefix = "resources");
 /// }
 /// ```
 ///
