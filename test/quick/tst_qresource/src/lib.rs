@@ -17,6 +17,8 @@ pub fn test_qresource() {
     include_bytes_qml!("dir");
     include_bytes_qml!("dir", "dirprefix");
 
+    include_bytes_qml!("../src/text/example.txt", "parentdir");
+
     let mut input_path: PathBuf = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     input_path.push("qml");
     let input_folder = input_path.to_string_lossy().to_string();

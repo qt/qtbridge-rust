@@ -26,6 +26,45 @@ impl syn::parse::Parse for Input {
         })
     }
 }
+
+/// Splits `path` into segments, resolving `.` and `..` and collapsing
+/// repeated separators. `..` segments that cannot be resolved are kept at the
+/// front.
+fn clean_path(path: &str) -> Vec<&str> {
+    let mut segments: Vec<&str> = Vec::new();
+    // \u{5c} used for backslash character to avoid problems with gerrit.
+    for segment in path.split(['/', '\u{5c}']) {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            _ => segments.push(segment),
+        }
+    }
+    segments
+}
+
+/// Resource name of an entry, like rcc computes it for `<file>`: the path as
+/// written, cleaned and with leading `../` removed.
+fn resource_name(file: &str) -> Vec<String> {
+    clean_path(file)
+        .into_iter()
+        .skip_while(|segment| *segment == "..")
+        .map(String::from)
+        .collect()
+}
+
+fn prefix_segments(prefix: &str) -> Result<Vec<String>, String> {
+    let segments = clean_path(prefix);
+    if segments.first() == Some(&"..") {
+        return Err(format!(
+            "include_bytes_qml! prefix '{prefix}' points outside the resource root."
+        ));
+    }
+    Ok(segments.into_iter().map(String::from).collect())
+}
+
 pub fn include_bytes_qml(input: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
     include_bytes_qml_impl(input).unwrap_or_else(syn::Error::into_compile_error)
 }
@@ -36,7 +75,9 @@ pub fn include_bytes_qml_impl(
     let input_span = input.span();
 
     let Input { file, prefix } = syn::parse2(input)?;
-    let prefix = prefix.unwrap_or_default();
+    let prefix = prefix_segments(prefix.as_deref().unwrap_or_default())
+        .map_err(|err| syn::Error::new(input_span, err))?;
+    let name = resource_name(&file);
 
     // `local_file()` gives the on-disk path of the invoking source file, just
     // like the built-in `include_bytes!`. It requires a toolchain that exposes
@@ -78,8 +119,8 @@ pub fn include_bytes_qml_impl(
 
     let include_path = span_file_dir.join(&file);
 
-    let files = if include_path.is_file() {
-        vec![(file.clone(), include_path)]
+    let files: Vec<(Vec<String>, std::path::PathBuf)> = if include_path.is_file() {
+        vec![(name, include_path)]
     } else if include_path.is_dir() {
         let files = list_files_recursive(&include_path).map_err(|err| {
             syn::Error::new(
@@ -95,8 +136,8 @@ pub fn include_bytes_qml_impl(
             .map(|absolute_path| {
                 let relative_path = normalize_dir_separators(absolute_path.strip_prefix(&include_path)
                     .expect("list_files_recursive only returns files below include_path"));
-                let resource_path =
-                    format!("{}/{}", file.trim_end_matches('/'), relative_path.display());
+                let mut resource_path = name.clone();
+                resource_path.extend(clean_path(&relative_path.to_string_lossy()).into_iter().map(String::from));
                 (resource_path, absolute_path)
             })
             .collect()
@@ -117,13 +158,15 @@ pub fn include_bytes_qml_impl(
                 ),
             )
         })?;
-        let mut folder_chain: Vec<&str> = prefix.split('/').filter(|s| !s.is_empty()).collect();
-        folder_chain.extend(resource_path.split('/').filter(|s| !s.is_empty()));
+        let folder_chain: Vec<&str> = prefix.iter().chain(&resource_path).map(String::as_str).collect();
         let file = build_qt_resource(&raw_data, &folder_chain);
+        // The resource path can differ from the on-disk path (stripped `../`),
+        // so track the file by its absolute path.
+        let tracked_path = absolute_path.to_string_lossy().into_owned();
         output.extend(quote! {
             // tell the compiler that a rebuild is required when #file changes.
             // include_bytes! is a build-in macro that has this side effect.
-            let _ = include_bytes!(#resource_path);
+            let _ = include_bytes!(#tracked_path);
             qtbridge::qresource::register_bytes(&[
                 #(#file),*
             ]);
@@ -265,4 +308,37 @@ fn build_qt_resource(raw_data: &[u8], folder_chain: &[&str]) -> Vec<u8> {
     write_u32_be(&mut data, 20, overall_flags as u32);
 
     data
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(file: &str) -> String {
+        resource_name(file).join("/")
+    }
+
+    #[test]
+    fn name_is_path_as_written() {
+        assert_eq!(name("example.txt"), "example.txt");
+        assert_eq!(name("text/example.txt"), "text/example.txt");
+        assert_eq!(name("./text//example.txt"), "text/example.txt");
+        assert_eq!(name("text\\example.txt"), "text/example.txt");
+    }
+
+    #[test]
+    fn name_strips_leading_parent_dirs_like_rcc() {
+        assert_eq!(name("../qmldir"), "qmldir");
+        assert_eq!(name("../../qml/Main.qml"), "qml/Main.qml");
+        assert_eq!(name("a/../../b"), "b");
+        assert_eq!(name("qml/../qmldir"), "qmldir");
+    }
+
+    #[test]
+    fn prefix_is_cleaned() {
+        assert_eq!(prefix_segments("/qt/qml/").unwrap(), ["qt", "qml"]);
+        assert_eq!(prefix_segments("qt/./qml/a/..").unwrap(), ["qt", "qml"]);
+        assert!(prefix_segments("").unwrap().is_empty());
+        assert!(prefix_segments("../qt").is_err());
+    }
 }

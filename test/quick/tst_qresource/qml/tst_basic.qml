@@ -91,4 +91,12 @@ TestCase {
         text.textDocument.source = "qrc:/dirprefix/dir/sub_dir/example.txt"
         compare(text.text, "Hello Rust from sub_dir!\n")
     }
+
+    function test_parentdir_stripped() {
+        text.clear()
+        compare(text.text, "")
+        text.textDocument.modified = false
+        text.textDocument.source = "qrc:/parentdir/src/text/example.txt"
+        compare(text.text, "Hello Rust!\n")
+    }
 }

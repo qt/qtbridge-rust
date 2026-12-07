@@ -93,7 +93,13 @@ pub fn derive_qmodelitem(input: TokenStream) -> TokenStream {
 /// If the path refers to a directory, all files in that directory and its
 /// subdirectories are included recursively while preserving their relative paths.
 ///
-/// An optional prefix can be added as a second macro parameter.
+/// An optional prefix can be added as a second macro parameter. It cannot point
+/// outside the resource root, e.g. `"../data"`.
+///
+/// The resource path for reaching the resource from QML is the prefix followed
+/// by the path as written. Paths are cleaned up: `.` and repeated separators
+/// are removed, `..` is resolved and a leading `../` is dropped (`"../qmldir"`
+/// becomes `qmldir`). `\` counts as a separator on all platforms.
 ///
 /// # Examples
 ///
