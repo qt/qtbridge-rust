@@ -42,6 +42,7 @@ TestCase {
         rustmodel.resetItems()
         compare(rustmodel.rowCount(), 3)
         compare(rustmodel.columnCount(), 1)
+        compare(rustmodel.rowCount(rustmodel.index(0, 0)), 0)
         check_sync()
     }
 

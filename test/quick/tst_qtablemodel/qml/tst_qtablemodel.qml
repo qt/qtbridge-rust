@@ -57,6 +57,9 @@ TestCase {
         rustmodel.addAColumn()
         compare(rustmodel.rowCount(), 2)
         compare(rustmodel.columnCount(), 3)
+        const cell = rustmodel.index(0, 0)
+        compare(rustmodel.rowCount(cell), 0)
+        compare(rustmodel.columnCount(cell), 0)
         check_sync()
     }
 

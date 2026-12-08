@@ -21,7 +21,10 @@ impl<T> QListModelAdapter for T
 where
     T: QListModel + QObjectHolder<ProxyRust = QListModelProxyRust> {
 
-    fn row_count(&self, _parent: &QModelIndex) -> i32 {
+    fn row_count(&self, parent: &QModelIndex) -> i32 {
+        if parent.is_valid() {
+            return 0;
+        }
         self.len() as i32
     }
 

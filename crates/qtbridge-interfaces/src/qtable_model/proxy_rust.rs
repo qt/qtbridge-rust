@@ -23,11 +23,17 @@ impl<T> QTableModelAdapter for T
 where
     T: QTableModel + QObjectHolder<ProxyRust = QTableModelProxyRust> {
 
-    fn row_count(&self, _: &QModelIndex) -> i32 {
+    fn row_count(&self, parent: &QModelIndex) -> i32 {
+        if parent.is_valid() {
+            return 0;
+        }
         self.row_count() as i32
     }
 
-    fn column_count(&self, _: &QModelIndex) -> i32 {
+    fn column_count(&self, parent: &QModelIndex) -> i32 {
+        if parent.is_valid() {
+            return 0;
+        }
         <Self as QTableModel>::column_count(self) as i32
     }
 
