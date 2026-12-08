@@ -6,6 +6,7 @@ pub mod dynamicmetaobjectbuilder;
 pub mod dynamicmetaobjectdata;
 pub mod qmetatypeget;
 pub mod qthreadhandle;
+pub(crate) mod qmldebuggingenabler;
 pub mod qapp;
 pub mod qmetainfo;
 pub mod qmlelement;

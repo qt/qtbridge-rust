@@ -17,6 +17,7 @@ fn main() {
         "dynamicmetaobjectbuilder",
         "dynamicmetaobjectdata",
         "qmetatypeget",
+        "qmldebuggingenabler",
         "qmlprivate",
         "qqmllistproperty",
         "qresource",

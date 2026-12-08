@@ -66,6 +66,7 @@ impl QApp {
     ///
     /// Must be called before any QML or GUI functionality is used.
     pub fn new() -> Self {
+        crate::qmldebuggingenabler::enable_debugging_if_requested();
         let app = QGuiApplication::new();
         crate::qmlprivate::call_qml_register_callbacks();
         let mut engine = QQmlApplicationEngine::new();
