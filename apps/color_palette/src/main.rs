@@ -34,10 +34,8 @@ fn parse_url_arg() -> String {
                 println!("  -h, --help   Print this help message");
                 std::process::exit(0);
             }
-            _ => {
-                eprintln!("Unknown argument: {arg}");
-                std::process::exit(1);
-            }
+            // Left to Qt, e.g. -qmljsdebugger from qmlpreview.
+            _ => {}
         }
     }
     url.unwrap_or_else(|| DEFAULT_URL.to_string())
